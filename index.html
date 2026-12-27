@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sonatala 3D Street View</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f172a;
+      font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans Bengali", sans-serif;
+      color: #f8fafc;
+      touch-action: none;
+      user-select: none;
+    }
+    #app { position: fixed; inset: 0; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .hud-top {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+      gap: 10px;
+    }
+    .badge {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 12px;
+      padding: 10px 14px;
+      line-height: 1.35;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+    .badge h1 {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      color: #f8fafc;
+    }
+    .badge .sub {
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 2px;
+    }
+
+    .panel-wrap { pointer-events: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+    .btn {
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(15, 23, 42, 0.78);
+      color: #f8fafc;
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn:hover { background: rgba(30, 41, 59, 0.92); border-color: #38bdf8; }
+    .panel {
+      display: none;
+      width: 270px;
+      max-width: calc(100vw - 28px);
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+      font-size: 12.5px;
+      color: #e2e8f0;
+    }
+    .panel.open { display: block; }
+    .panel label {
+      display: block;
+      font-weight: 600;
+      margin-top: 10px;
+      margin-bottom: 5px;
+      color: #93c5fd;
+    }
+    .panel label:first-child { margin-top: 0; }
+    .panel input[type="file"] {
+      width: 100%;
+      font-size: 11.5px;
+      color: #cbd5e1;
+      background: rgba(30, 41, 59, 0.75);
+      border: 1px dashed rgba(148, 163, 184, 0.4);
+      border-radius: 8px;
+      padding: 6px;
+    }
+    .panel .hint {
+      margin-top: 10px;
+      font-size: 11.5px;
+      line-height: 1.45;
+      color: #cbd5e1;
+      border-top: 1px solid rgba(148, 163, 184, 0.2);
+      padding-top: 9px;
+    }
+    .status-line {
+      margin-top: 6px;
+      font-size: 11px;
+      color: #34d399;
+      min-height: 15px;
+    }
+
+    #boundaryAlert {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(220, 38, 38, 0.85);
+      color: #fff;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 12;
+    }
+    #boundaryAlert.show { opacity: 1; }
+
+    .attribution {
+      position: fixed;
+      bottom: 10px;
+      left: 12px;
+      font-size: 11px;
+      color: rgba(241, 245, 249, 0.72);
+      background: rgba(15, 23, 42, 0.55);
+      padding: 4px 8px;
+      border-radius: 6px;
+      z-index: 9;
+      pointer-events: auto;
+    }
+    .attribution a { color: #93c5fd; text-decoration: none; }
+
+    .desktop-hint {
+      position: fixed;
+      bottom: 12px;
+      right: 14px;
+      font-size: 12px;
+      color: #e2e8f0;
+      background: rgba(15, 23, 42, 0.62);
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      z-index: 9;
+    }
+
+    .touch-controls {
+      position: fixed;
+      inset: auto 0 18px 0;
+      display: none;
+      justify-content: space-between;
+      align-items: flex-end;
+      padding: 0 18px;
+      pointer-events: none;
+      z-index: 11;
+    }
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 48px);
+      grid-template-rows: repeat(3, 48px);
+      gap: 6px;
+      pointer-events: auto;
+    }
+    .action-pad {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .tbtn {
+      border: 1px solid rgba(248, 250, 252, 0.35);
+      background: rgba(15, 23, 42, 0.68);
+      color: #fff;
+      border-radius: 14px;
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(8px);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .tbtn:active, .tbtn.active {
+      background: rgba(56, 189, 248, 0.65);
+      border-color: #7dd3fc;
+    }
+    .action-btn {
+      width: 66px;
+      height: 66px;
+      border-radius: 999px;
+      font-size: 12.5px;
+    }
+
+    @media (hover: none) and (pointer: coarse), (max-width: 768px) {
+      .touch-controls { display: flex; }
+      .desktop-hint { display: none; }
+      .attribution { bottom: auto; top: 70px; left: 14px; font-size: 10px; }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app"></div>
+
+  <div class="hud-top">
+    <div class="badge">
+      <h1>Sonatala 3D Street View</h1>
+      <div class="sub" id="mapStatus">ডেমো শহর চালু · ./data/sonatala.geojson দিলে আসল রাস্তা লোড হবে</div>
+    </div>
+
+    <div class="panel-wrap">
+      <button class="btn" id="togglePanel">ম্যাপ ও ক্যারেক্টার</button>
+      <div class="panel" id="configPanel">
+        <label for="glbInput">নিজের .glb মেল ক্যারেক্টার টেস্ট করুন</label>
+        <input type="file" id="glbInput" accept=".glb,.gltf" />
+        <label for="geojsonInput">নিজের sonatala.geojson ম্যাপ লোড করুন</label>
+        <input type="file" id="geojsonInput" accept=".geojson,.json" />
+        <div class="status-line" id="panelStatus"></div>
+        <button class="btn" id="resetPosBtn" style="width:100%; margin-top:8px;">শুরুতে ফিরে যান</button>
+        <div class="hint">
+          <b>পার্মানেন্টভাবে যুক্ত করতে:</b><br />
+          • ক্যারেক্টার ফাইলটি <code>models/player.glb</code> নামে রাখুন।<br />
+          • OSM ম্যাপ ফাইলটি <code>data/sonatala.geojson</code> নামে রাখুন।<br />
+          • চারপাশে অদৃশ্য বাউন্ডারি ওয়াল সক্রিয় আছে।
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="boundaryAlert">ম্যাপের শেষ সীমা (অদৃশ্য দেওয়াল)</div>
+
+  <div class="attribution">
+    © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors
+  </div>
+
+  <div class="desktop-hint">WASD / তীর: হাঁটা · Shift: দৌড় · Space: লাফ · মাউস ড্র্যাগ: ক্যামেরা</div>
+
+  <div class="touch-controls">
+    <div class="dpad">
+      <div></div>
+      <div class="tbtn" data-key="KeyW">▲</div>
+      <div></div>
+      <div class="tbtn" data-key="KeyA">◀</div>
+      <div class="tbtn" data-key="KeyS">▼</div>
+      <div class="tbtn" data-key="KeyD">▶</div>
+      <div></div><div></div><div></div>
+    </div>
+    <div class="action-pad">
+      <div class="tbtn action-btn" id="runTouchBtn" data-key="ShiftLeft">দৌড়</div>
+      <div class="tbtn action-btn" id="jumpTouchBtn" data-key="Space">লাফ</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+
+    // ----- Renderer & Scene -----
+    const container = document.getElementById("app");
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xcce4f7);
+    scene.fog = new THREE.FogExp2(0xcce4f7, 0.0042);
+
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 1200);
+
+    // ----- Lights -----
+    const hemi = new THREE.HemisphereLight(0xeef6ff, 0x4b5d44, 0.85);
+    scene.add(hemi);
+
+    const sun = new THREE.DirectionalLight(0xfff4dd, 1.35);
+    sun.position.set(60, 95, 50);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.near = 10;
+    sun.shadow.camera.far = 320;
+    const d = 110;
+    sun.shadow.camera.left = -d;
+    sun.shadow.camera.right = d;
+    sun.shadow.camera.top = d;
+    sun.shadow.camera.bottom = -d;
+    scene.add(sun);
+
+    // ----- World Group & Invisible Boundary -----
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    let boundary = { minX: -90, maxX: 90, minZ: -90, maxZ: 90 };
+    let boundaryVisual;
+    let boundaryAlertTimer = null;
+    const boundaryAlertEl = document.getElementById("boundaryAlert");
+
+    function createBoundaryVisual() {
+      if (boundaryVisual) scene.remove(boundaryVisual);
+      const w = boundary.maxX - boundary.minX;
+      const h = boundary.maxZ - boundary.minZ;
+      const cx = (boundary.minX + boundary.maxX) / 2;
+      const cz = (boundary.minZ + boundary.maxZ) / 2;
+      const geo = new THREE.BoxGeometry(w, 8, h);
+      const edges = new THREE.EdgesGeometry(geo);
+      const mat = new THREE.LineBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.28 });
+      boundaryVisual = new THREE.LineSegments(edges, mat);
+      boundaryVisual.position.set(cx, 4, cz);
+      scene.add(boundaryVisual);
+    }
+
+    function clearWorld() {
+      while (worldGroup.children.length > 0) {
+        const obj = worldGroup.children.pop();
+        worldGroup.remove(obj);
+      }
+    }
+
+    // ----- Starter Demo Sonatala Town -----
+    function buildDemoCity() {
+      clearWorld();
+      boundary = { minX: -88, maxX: 88, minZ: -88, maxZ: 88 };
+
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(320, 320),
+        new THREE.MeshStandardMaterial({ color: 0x6c8c58, roughness: 0.95 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.receiveShadow = true;
+      worldGroup.add(ground);
+
+      const roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.88 });
+      const stripeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
+      const sideMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.92 });
+
+      const roadCoords = [-44, 0, 44];
+      roadCoords.forEach((pos) => {
+        // Horizontal roads
+        const rH = new THREE.Mesh(new THREE.BoxGeometry(176, 0.08, 10), roadMat);
+        rH.position.set(0, 0.04, pos);
+        rH.receiveShadow = true;
+        worldGroup.add(rH);
+
+        const sH = new THREE.Mesh(new THREE.BoxGeometry(176, 0.09, 12.2), sideMat);
+        sH.position.set(0, 0.02, pos);
+        sH.receiveShadow = true;
+        worldGroup.add(sH);
+
+        // Vertical roads
+        const rV = new THREE.Mesh(new THREE.BoxGeometry(10, 0.08, 176), roadMat);
+        rV.position.set(pos, 0.04, 0);
+        rV.receiveShadow = true;
+        worldGroup.add(rV);
+
+        const sV = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.09, 176), sideMat);
+        sV.position.set(pos, 0.02, 0);
+        sV.receiveShadow = true;
+        worldGroup.add(sV);
+
+        for (let i = -80; i <= 80; i += 10) {
+          const dH = new THREE.Mesh(new THREE.BoxGeometry(4, 0.1, 0.25), stripeMat);
+          dH.position.set(i, 0.055, pos);
+          worldGroup.add(dH);
+
+          const dV = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.1, 4), stripeMat);
+          dV.position.set(pos, 0.055, i);
+          worldGroup.add(dV);
+        }
+      });
+
+      // Stylized Bangladeshi town buildings + trees
+      const colors = [0xe2c799, 0xd8b4a0, 0xcbd5e1, 0xb8d4c8, 0xf3e5ab, 0xd6a2a2];
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
+      const blocks = [-66, -22, 22, 66];
+      let idx = 0;
+
+      blocks.forEach((bx) => {
+        blocks.forEach((bz) => {
+          const h = 4.5 + ((idx * 3.7) % 10);
+          const w = 12 + ((idx * 2.3) % 7);
+          const depth = 11 + ((idx * 1.9) % 7);
+          const mat = new THREE.MeshStandardMaterial({
+            color: colors[idx % colors.length],
+            roughness: 0.85,
+          });
+          const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, depth), mat);
+          b.position.set(bx, h / 2, bz);
+          b.castShadow = true;
+          b.receiveShadow = true;
+          worldGroup.add(b);
+
+          const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.45, depth + 0.6), roofMat);
+          roof.position.set(bx, h + 0.2, bz);
+          roof.castShadow = true;
+          worldGroup.add(roof);
+
+          // Tree near block corner
+          addTree(bx + (w / 2) + 2.4, bz - (depth / 2) - 1.4);
+          idx++;
+        });
+      });
+
+      createBoundaryVisual();
+    }
+
+    function addTree(x, z) {
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.34, 2.2, 8),
+        new THREE.MeshStandardMaterial({ color: 0x6b4f35, roughness: 0.95 })
+      );
+      trunk.position.set(x, 1.1, z);
+      trunk.castShadow = true;
+      worldGroup.add(trunk);
+
+      const foliage = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(1.75, 0),
+        new THREE.MeshStandardMaterial({ color: 0x2f7d45, roughness: 0.88 })
+      );
+      foliage.position.set(x, 3.2, z);
+      foliage.castShadow = true;
+      worldGroup.add(foliage);
+    }
+
+    // ----- GeoJSON (OpenStreetMap) to 3D City Builder -----
+    function buildGeoJSONCity(geojson) {
+      const features = geojson.features || [];
+      const coordsAll = [];
+
+      function collectCoords(c) {
+        if (typeof c[0] === "number" && typeof c[1] === "number") {
+          coordsAll.push([c[0], c[1]]);
+        } else if (Array.isArray(c)) {
+          c.forEach(collectCoords);
+        }
+      }
+      features.forEach((f) => f.geometry && collectCoords(f.geometry.coordinates));
+      if (coordsAll.length === 0) throw new Error("Empty GeoJSON coordinates");
+
+      const lonSum = coordsAll.reduce((a, b) => a + b[0], 0);
+      const latSum = coordsAll.reduce((a, b) => a + b[1], 0);
+      const originLon = lonSum / coordsAll.length;
+      const originLat = latSum / coordsAll.length;
+      const latScale = 111320;
+      const lonScale = 111320 * Math.cos((originLat * Math.PI) / 180);
+
+      const toXZ = (lon, lat) => [
+        (lon - originLon) * lonScale,
+        -(lat - originLat) * latScale,
+      ];
+
+      clearWorld();
+
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      const updateBounds = (x, z) => {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (z < minZ) minZ = z;
+        if (z > maxZ) maxZ = z;
+      };
+
+      const roadMatMain = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 });
+      const roadMatAlley = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 });
+      const buildingColors = [0xe2c799, 0xcbd5e1, 0xd8b4a0, 0xb8d4c8, 0xf3e5ab];
+      let bIdx = 0;
+
+      function addRoadSegment(p1, p2, width, isAlley) {
+        const dx = p2[0] - p1[0];
+        const dz = p2[1] - p1[1];
+        const len = Math.hypot(dx, dz);
+        if (len < 0.2) return;
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(width, 0.1, len + width * 0.35),
+          isAlley ? roadMatAlley : roadMatMain
+        );
+        mesh.position.set((p1[0] + p2[0]) / 2, isAlley ? 0.04 : 0.055, (p1[1] + p2[1]) / 2);
+        mesh.rotation.y = Math.atan2(dx, dz);
+        mesh.receiveShadow = true;
+        worldGroup.add(mesh);
+      }
+
+      features.forEach((feat) => {
+        const geom = feat.geometry;
+        const props = feat.properties || {};
+        if (!geom) return;
+
+        // Roads & Alleys
+        if (props.highway || geom.type === "LineString" || geom.type === "MultiLineString") {
+          const hw = String(props.highway || "").toLowerCase();
+          const isAlley = ["service", "footway", "path", "alley", "pedestrian", "track"].includes(hw);
+          const width = ["primary", "trunk", "secondary"].includes(hw) ? 8.5 : isAlley ? 3.2 : 5.6;
+
+          const lines = geom.type === "LineString" ? [geom.coordinates] : geom.type === "MultiLineString" ? geom.coordinates : [];
+          lines.forEach((line) => {
+            for (let i = 0; i < line.length - 1; i++) {
+              const p1 = toXZ(line[i][0], line[i][1]);
+              const p2 = toXZ(line[i + 1][0], line[i + 1][1]);
+              updateBounds(p1[0], p1[1]);
+              updateBounds(p2[0], p2[1]);
+              addRoadSegment(p1, p2, width, isAlley);
+            }
+          });
+        }
+
+        // Buildings
+        if (props.building && (geom.type === "Polygon" || geom.type === "MultiPolygon")) {
+          const polys = geom.type === "Polygon" ? [geom.coordinates] : geom.coordinates;
+          polys.forEach((poly) => {
+            const ring = poly[0];
+            if (!ring || ring.length < 3) return;
+            const shape = new THREE.Shape();
+            ring.forEach((pt, idx) => {
+              const [x, z] = toXZ(pt[0], pt[1]);
+              updateBounds(x, z);
+              if (idx === 0) shape.moveTo(x, -z);
+              else shape.lineTo(x, -z);
+            });
+            const levels = Number(props["building:levels"]) || (1 + (bIdx % 3));
+            const height = Math.max(3.5, Math.min(28, levels * 3.4));
+            const extrude = new THREE.ExtrudeGeometry(shape, { depth: height, bevelEnabled: false });
+            extrude.rotateX(-Math.PI / 2);
+            const mat = new THREE.MeshStandardMaterial({
+              color: buildingColors[bIdx % buildingColors.length],
+              roughness: 0.88,
+            });
+            const mesh = new THREE.Mesh(extrude, mat);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            worldGroup.add(mesh);
+            bIdx++;
+          });
+        }
+      });
+
+      const pad = 25;
+      if (!isFinite(minX)) {
+        minX = -88; maxX = 88; minZ = -88; maxZ = 88;
+      }
+      boundary = { minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad };
+      const sizeX = (boundary.maxX - boundary.minX) + 120;
+      const sizeZ = (boundary.maxZ - boundary.minZ) + 120;
+
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(sizeX, sizeZ),
+        new THREE.MeshStandardMaterial({ color: 0x6f8f5c, roughness: 0.96 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.set((boundary.minX + boundary.maxX) / 2, 0, (boundary.minZ + boundary.maxZ) / 2);
+      ground.receiveShadow = true;
+      worldGroup.add(ground);
+
+      playerGroup.position.set((boundary.minX + boundary.maxX) / 2, 0, (boundary.minZ + boundary.maxZ) / 2);
+      playerVelY = 0;
+      createBoundaryVisual();
+    }
+
+    // ----- Player Controller & Built-In Stylized Male Character -----
+    const playerGroup = new THREE.Group();
+    scene.add(playerGroup);
+
+    let proceduralRig = null;
+    let glbMixer = null;
+    let glbActions = {};
+    let activeGlbAction = null;
+
+    function createProceduralMaleCharacter() {
+      const rig = new THREE.Group();
+      const skin = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.72 });
+      const hair = new THREE.MeshStandardMaterial({ color: 0x1e1b18, roughness: 0.9 });
+      const shirt = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.78 });
+      const pants = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.85 });
+      const shoe = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.65 });
+
+      const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.42, 8, 14), shirt);
+      torso.position.y = 1.15;
+      torso.castShadow = true;
+      rig.add(torso);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 18), skin);
+      head.position.y = 1.68;
+      head.castShadow = true;
+      rig.add(head);
+
+      const capHair = new THREE.Mesh(new THREE.SphereGeometry(0.218, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.52), hair);
+      capHair.position.y = 1.71;
+      rig.add(capHair);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), eyeMat);
+      eyeL.position.set(-0.075, 1.7, 0.185);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.075;
+      rig.add(eyeL, eyeR);
+
+      function makeLimb(mat, r, len, yOffset) {
+        const pivot = new THREE.Group();
+        const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 10), mat);
+        mesh.position.y = yOffset;
+        mesh.castShadow = true;
+        pivot.add(mesh);
+        return pivot;
+      }
+
+      const armL = makeLimb(shirt, 0.075, 0.42, -0.25);
+      armL.position.set(-0.32, 1.4, 0);
+      const armR = makeLimb(shirt, 0.075, 0.42, -0.25);
+      armR.position.set(0.32, 1.4, 0);
+
+      const legL = makeLimb(pants, 0.095, 0.52, -0.34);
+      legL.position.set(-0.13, 0.78, 0);
+      const legR = makeLimb(pants, 0.095, 0.52, -0.34);
+      legR.position.set(0.13, 0.78, 0);
+
+      const footL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.08, 0.25), shoe);
+      footL.position.set(0, -0.73, 0.05);
+      legL.add(footL);
+      const footR = footL.clone();
+      legR.add(footR);
+
+      rig.add(armL, armR, legL, legR);
+      rig.userData = { armL, armR, legL, legR };
+      return rig;
+    }
+
+    proceduralRig = createProceduralMaleCharacter();
+    playerGroup.add(proceduralRig);
+
+    const gltfLoader = new GLTFLoader();
+    function applyGLBModel(gltf, label) {
+      while (playerGroup.children.length > 0) playerGroup.remove(playerGroup.children.pop());
+      proceduralRig = null;
+      glbActions = {};
+      activeGlbAction = null;
+
+      const model = gltf.scene;
+      model.traverse((node) => {
+        if (node.isMesh) {
+          node.castShadow = true;
+          node.receiveShadow = true;
+        }
+      });
+
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const scale = size.y > 0.01 ? 1.75 / size.y : 1;
+      model.scale.setScalar(scale);
+
+      const boxScaled = new THREE.Box3().setFromObject(model);
+      model.position.y -= boxScaled.min.y;
+      playerGroup.add(model);
+
+      if (gltf.animations && gltf.animations.length > 0) {
+        glbMixer = new THREE.AnimationMixer(model);
+        gltf.animations.forEach((clip) => {
+          const name = clip.name.toLowerCase();
+          glbActions[name] = glbMixer.clipAction(clip);
+        });
+      }
+      document.getElementById("panelStatus").textContent = `ক্যারেক্টার লোড হয়েছে: ${label}`;
+    }
+
+    function playGlbState(state) {
+      if (!glbMixer) return;
+      const keys = Object.keys(glbActions);
+      let targetKey = keys.find((k) => k.includes(state));
+      if (!targetKey && state === "run") targetKey = keys.find((k) => k.includes("walk"));
+      if (!targetKey) targetKey = keys[0];
+      if (!targetKey) return;
+      const next = glbActions[targetKey];
+      if (next !== activeGlbAction) {
+        if (activeGlbAction) activeGlbAction.fadeOut(0.18);
+        next.reset().fadeIn(0.18).play();
+        activeGlbAction = next;
+      }
+    }
+
+    // ----- Input State -----
+    const keys = {};
+    window.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+        e.preventDefault();
+      }
+    });
+    window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+    document.querySelectorAll(".tbtn[data-key]").forEach((btn) => {
+      const code = btn.dataset.key;
+      const on = (e) => { e.preventDefault(); keys[code] = true; btn.classList.add("active"); };
+      const off = (e) => { e.preventDefault(); keys[code] = false; btn.classList.remove("active"); };
+      btn.addEventListener("touchstart", on, { passive: false });
+      btn.addEventListener("touchend", off, { passive: false });
+      btn.addEventListener("touchcancel", off, { passive: false });
+      btn.addEventListener("mousedown", on);
+      btn.addEventListener("mouseup", off);
+      btn.addEventListener("mouseleave", off);
+    });
+
+    // ----- Orbit Camera Controls -----
+    let camYaw = 0;
+    let camPitch = 0.28;
+    let camDist = 7.2;
+    let isDragging = false;
+    let lastX = 0, lastY = 0;
+
+    renderer.domElement.addEventListener("pointerdown", (e) => {
+      isDragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener("pointerup", () => { isDragging = false; });
+    window.addEventListener("pointermove", (e) => {
+      if (!isDragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      camYaw -= dx * 0.0065;
+      camPitch = Math.max(0.08, Math.min(1.05, camPitch + dy * 0.0055));
+    });
+    renderer.domElement.addEventListener("wheel", (e) => {
+      camDist = Math.max(3.5, Math.min(18, camDist + e.deltaY * 0.008));
+    }, { passive: true });
+
+    // ----- UI Handlers -----
+    const panel = document.getElementById("configPanel");
+    document.getElementById("togglePanel").addEventListener("click", () => {
+      panel.classList.toggle("open");
+    });
+    document.getElementById("resetPosBtn").addEventListener("click", () => {
+      playerGroup.position.set((boundary.minX + boundary.maxX) / 2, 0, (boundary.minZ + boundary.maxZ) / 2);
+      playerVelY = 0;
+    });
+
+    document.getElementById("glbInput").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      gltfLoader.load(
+        url,
+        (gltf) => { applyGLBModel(gltf, file.name); URL.revokeObjectURL(url); },
+        undefined,
+        () => {
+          document.getElementById("panelStatus").textContent = "এই .glb ফাইলটি লোড করা যায়নি";
+          URL.revokeObjectURL(url);
+        }
+      );
+    });
+
+    document.getElementById("geojsonInput").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const txt = await file.text();
+        const json = JSON.parse(txt);
+        buildGeoJSONCity(json);
+        document.getElementById("mapStatus").textContent = `আসল ম্যাপ লোড হয়েছে: ${file.name}`;
+        document.getElementById("panelStatus").textContent = "GeoJSON সফলভাবে যুক্ত হয়েছে";
+      } catch {
+        document.getElementById("panelStatus").textContent = "সঠিক GeoJSON ফাইল নির্বাচন করুন";
+      }
+    });
+
+    // ----- Auto-Load Permanent Files if Present in Repo -----
+    buildDemoCity();
+
+    fetch("./data/sonatala.geojson", { method: "GET" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && data.features) {
+          buildGeoJSONCity(data);
+          document.getElementById("mapStatus").textContent = "Sonatala OSM ম্যাপ চালু";
+        }
+      })
+      .catch(() => {});
+
+    gltfLoader.load(
+      "./models/player.glb",
+      (gltf) => applyGLBModel(gltf, "player.glb"),
+      undefined,
+      () => {}
+    );
+
+    // ----- Animation Loop -----
+    let playerVelY = 0;
+    let onGround = true;
+    let walkPhase = 0;
+    const clock = new THREE.Clock();
+
+    function showBoundaryAlert() {
+      boundaryAlertEl.classList.add("show");
+      clearTimeout(boundaryAlertTimer);
+      boundaryAlertTimer = setTimeout(() => boundaryAlertEl.classList.remove("show"), 900);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      const moveForward = (keys["KeyW"] || keys["ArrowUp"] ? 1 : 0) - (keys["KeyS"] || keys["ArrowDown"] ? 1 : 0);
+      const moveRight = (keys["KeyD"] || keys["ArrowRight"] ? 1 : 0) - (keys["KeyA"] || keys["ArrowLeft"] ? 1 : 0);
+      const isRunning = !!(keys["ShiftLeft"] || keys["ShiftRight"]);
+      const speed = isRunning ? 10.5 : 5.4;
+
+      const forwardVec = new THREE.Vector3(-Math.sin(camYaw), 0, -Math.cos(camYaw));
+      const rightVec = new THREE.Vector3(Math.cos(camYaw), 0, -Math.sin(camYaw));
+      const moveDir = new THREE.Vector3()
+        .addScaledVector(forwardVec, moveForward)
+        .addScaledVector(rightVec, moveRight);
+
+      const isMoving = moveDir.lengthSq() > 0.001;
+      if (isMoving) {
+        moveDir.normalize();
+        playerGroup.position.x += moveDir.x * speed * dt;
+        playerGroup.position.z += moveDir.z * speed * dt;
+
+        const targetYaw = Math.atan2(moveDir.x, moveDir.z);
+        let diff = targetYaw - playerGroup.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        playerGroup.rotation.y += diff * Math.min(1, dt * 12);
+      }
+
+      // Jump & Gravity
+      if (keys["Space"] && onGround) {
+        playerVelY = 7.6;
+        onGround = false;
+      }
+      playerVelY -= 19.5 * dt;
+      playerGroup.position.y += playerVelY * dt;
+      if (playerGroup.position.y <= 0) {
+        playerGroup.position.y = 0;
+        playerVelY = 0;
+        onGround = true;
+      }
+
+      // Invisible Boundary Wall Clamp
+      let hitWall = false;
+      if (playerGroup.position.x < boundary.minX) { playerGroup.position.x = boundary.minX; hitWall = true; }
+      if (playerGroup.position.x > boundary.maxX) { playerGroup.position.x = boundary.maxX; hitWall = true; }
+      if (playerGroup.position.z < boundary.minZ) { playerGroup.position.z = boundary.minZ; hitWall = true; }
+      if (playerGroup.position.z > boundary.maxZ) { playerGroup.position.z = boundary.maxZ; hitWall = true; }
+      if (hitWall) showBoundaryAlert();
+
+      // Animate Character
+      if (proceduralRig) {
+        const { armL, armR, legL, legR } = proceduralRig.userData;
+        if (isMoving && onGround) {
+          walkPhase += dt * (isRunning ? 13 : 8.2);
+          const swing = Math.sin(walkPhase) * (isRunning ? 0.8 : 0.55);
+          legL.rotation.x = swing;
+          legR.rotation.x = -swing;
+          armL.rotation.x = -swing * 0.85;
+          armR.rotation.x = swing * 0.85;
+        } else if (!onGround) {
+          legL.rotation.x = -0.35;
+          legR.rotation.x = 0.25;
+          armL.rotation.x = -0.5;
+          armR.rotation.x = -0.5;
+        } else {
+          legL.rotation.x *= 0.85;
+          legR.rotation.x *= 0.85;
+          armL.rotation.x *= 0.85;
+          armR.rotation.x *= 0.85;
+        }
+      } else if (glbMixer) {
+        if (!onGround) playGlbState("jump");
+        else if (isMoving) playGlbState(isRunning ? "run" : "walk");
+        else playGlbState("idle");
+        glbMixer.update(dt);
+      }
+
+      // Third-person Follow Camera
+      const target = new THREE.Vector3(playerGroup.position.x, playerGroup.position.y + 1.65, playerGroup.position.z);
+      const camX = target.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+      const camY = target.y + Math.sin(camPitch) * camDist;
+      const camZ = target.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+      camera.position.lerp(new THREE.Vector3(camX, camY, camZ), Math.min(1, dt * 10));
+      camera.lookAt(target);
+
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
